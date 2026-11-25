@@ -13,7 +13,7 @@
       "start": "node dist/index.js"
     },
     "engines": {
-      "node": ">=22"
+      "node": ">=22.13"
     },
     "keywords": ["mcp", "model-context-protocol", "webhooks", "stripe", "twilio", "developer-tools"],
     "author": "Ayseli Erem Batı",
