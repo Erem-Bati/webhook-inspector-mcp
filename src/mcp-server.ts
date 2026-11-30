@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { isLocalUrl, replayWebhook } from "./replay.js";
 import { detectProvider, verifyStripe, verifyTwilio } from "./signatures.js";
 import type { WebhookStore } from "./store.js";
 
@@ -127,6 +128,60 @@ export function createMcpServer(
         }),
         isError: true,
       };
+    },
+  );
+
+  server.registerTool(
+    "replay_webhook",
+    {
+      title: "Replay webhook",
+      description:
+        "Send a captured webhook again, with its original method, headers and raw body, to a local URL (for example your app's webhook endpoint after a fix). Returns the response status and body. Only localhost targets are allowed. Original signature headers are kept, so apps that enforce a timestamp tolerance (Stripe: 5 minutes) may reject old webhooks.",
+      inputSchema: {
+        id: z.string().describe("Webhook id from list_webhooks"),
+        targetUrl: z
+          .string()
+          .url()
+          .describe(
+            "Local URL to send it to, e.g. http://localhost:3000/webhooks/stripe",
+          ),
+      },
+    },
+    async ({ id, targetUrl }) => {
+      const webhook = store.get(id);
+      if (!webhook) {
+        return {
+          ...json({ error: `No webhook with id ${id}` }),
+          isError: true,
+        };
+      }
+
+      const url = new URL(targetUrl);
+      if (!isLocalUrl(url)) {
+        return {
+          ...json({
+            error:
+              "Only localhost targets are allowed (http://localhost, 127.0.0.1 or [::1]).",
+          }),
+          isError: true,
+        };
+      }
+
+      try {
+        return json(await replayWebhook(webhook, url));
+      } catch (error) {
+        // fetch hides the real reason (e.g. ECONNREFUSED) in error.cause.
+        const cause =
+          error instanceof Error && error.cause instanceof Error
+            ? error.cause.message
+            : String(error);
+        return {
+          ...json({
+            error: `Request to ${url.href} failed: ${cause}. Is your app running on that port?`,
+          }),
+          isError: true,
+        };
+      }
     },
   );
 
