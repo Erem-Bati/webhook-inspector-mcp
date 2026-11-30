@@ -1,6 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { detectProvider, verifyStripe, verifyTwilio } from "./signatures.js";
 import type { WebhookStore } from "./store.js";
+
+export interface Secrets {
+  stripeWebhookSecret?: string | undefined;
+  twilioAuthToken?: string | undefined;
+}
 
 // Tool results are text the model reads; pretty-printed JSON is easy for it to parse.
 function json(data: unknown) {
@@ -9,7 +15,10 @@ function json(data: unknown) {
   };
 }
 
-export function createMcpServer(store: WebhookStore): McpServer {
+export function createMcpServer(
+  store: WebhookStore,
+  secrets: Secrets,
+): McpServer {
   const server = new McpServer({ name: "webhook-inspector", version: "0.1.0" });
 
   server.registerTool(
@@ -59,6 +68,65 @@ export function createMcpServer(store: WebhookStore): McpServer {
         };
       }
       return json(webhook);
+    },
+  );
+
+  server.registerTool(
+    "verify_signature",
+    {
+      title: "Verify signature",
+      description:
+        "Check whether a captured webhook's signature is valid (Stripe or Twilio, detected from headers) and explain why if it isn't. Secrets come from the server's environment (STRIPE_WEBHOOK_SECRET, TWILIO_AUTH_TOKEN), never from arguments.",
+      inputSchema: {
+        id: z.string().describe("Webhook id from list_webhooks"),
+        url: z
+          .string()
+          .url()
+          .optional()
+          .describe(
+            "Twilio only: the exact public URL configured in Twilio, if it differs from the one rebuilt from headers",
+          ),
+      },
+    },
+    async ({ id, url }) => {
+      const webhook = store.get(id);
+      if (!webhook) {
+        return {
+          ...json({ error: `No webhook with id ${id}` }),
+          isError: true,
+        };
+      }
+
+      const provider = detectProvider(webhook);
+      if (provider === "stripe") {
+        if (!secrets.stripeWebhookSecret) {
+          return {
+            ...json({
+              error: "STRIPE_WEBHOOK_SECRET is not set for this MCP server.",
+            }),
+            isError: true,
+          };
+        }
+        return json(verifyStripe(webhook, secrets.stripeWebhookSecret));
+      }
+      if (provider === "twilio") {
+        if (!secrets.twilioAuthToken) {
+          return {
+            ...json({
+              error: "TWILIO_AUTH_TOKEN is not set for this MCP server.",
+            }),
+            isError: true,
+          };
+        }
+        return json(verifyTwilio(webhook, secrets.twilioAuthToken, url));
+      }
+      return {
+        ...json({
+          error:
+            "No stripe-signature or x-twilio-signature header; can't tell which provider sent this.",
+        }),
+        isError: true,
+      };
     },
   );
 

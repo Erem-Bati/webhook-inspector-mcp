@@ -20,7 +20,10 @@ const httpServer = startCaptureServer(port, (webhook) => {
   );
 });
 
-const mcpServer = createMcpServer(store);
+const mcpServer = createMcpServer(store, {
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+  twilioAuthToken: process.env.TWILIO_AUTH_TOKEN,
+});
 await mcpServer.connect(new StdioServerTransport());
 
 // The AI client owns our lifetime: when it closes stdin, shut down and free the port.
