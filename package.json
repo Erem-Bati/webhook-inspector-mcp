@@ -29,6 +29,14 @@
   ],
   "author": "Ayseli Erem Batı",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Erem-Bati/webhook-inspector-mcp.git"
+  },
+  "homepage": "https://github.com/Erem-Bati/webhook-inspector-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/Erem-Bati/webhook-inspector-mcp/issues"
+  },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "tsx": "^4.23.15",
